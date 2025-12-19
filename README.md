@@ -2,6 +2,8 @@
 
 Watch this loom first: https://www.loom.com/share/ed0b1d21e7914e72b0d36ebc5c12b5a2
 
+Here is a good example clip: https://www.instagram.com/reel/DLoPE5uRUx2/
+
 Generates a vertical 9:16 (1080x1920) 7-second reel from `bRoll.mov` with on-screen captions.
 
 ## Prerequisites
@@ -33,7 +35,19 @@ Output is written to a timestamped folder like:
 output_YYYYMMDD_HHMMSS/reel.mp4
 ```
 
-## Customize
+## Todo
 
-- Edit the caption text and timing in `generate_reel.py` (look for `main_caption` and `subcaption`).
-- Replace `bRoll.mov` with your own source clip (keep the filename or update `input_file`).
+- [x] Build a proof of concept in python
+- [x] Generated video should be 7 seconds long
+- [x] Generated video should use a random 7-second clip from the given b-roll video
+- [x] "(Read caption)" subtext should appear at the 4 second mark
+- [ ] Convert the Python script to a Node script
+- [ ] Make the text generated in the videos use "Inter" font
+- [ ] Add a trending sound to the repo & make the generated video use the trending segment of the audio
+- [ ] Add a few more trending sounds to the project, and make the script randomly use one of the audios
+- [ ] Update the README.md to reflect how to run the new node project
+
+
+Eventually we'll want to:
+- generate the video main title with an LLM api call
+- generate the caption with an LLM api call
