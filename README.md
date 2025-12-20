@@ -41,8 +41,8 @@ output_YYYYMMDD_HHMMSS/reel.mp4
 - [x] "(Read caption)" subtext should appear at the 4 second mark
 - [x] Convert the Python script to a Node script
 - [x] Make the text generated in the videos use "Inter" font
-- [ ] Add a trending sound to the repo & make the generated video use the trending segment of the audio
-- [ ] Add a few more trending sounds to the project, and make the script randomly use one of the audios
+- [x] Add a trending sound to the repo & make the generated video use the trending segment of the audio
+- [x] Add a few more trending sounds to the project, and make the script randomly use one of the audios
 - [x] Update the README.md to reflect how to run the new node project
 
 
