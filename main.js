@@ -1,35 +1,61 @@
-const fs = require('fs');
-const path = require('path');
-const { exec } = require('child_process');
-const { promisify } = require('util');
-const ffmpeg = require('fluent-ffmpeg');
+import fs from 'fs';
+import path from 'path';
+import { exec } from 'child_process';
+import { promisify } from 'util';
+import ffmpeg from 'fluent-ffmpeg';
+import dotenv from 'dotenv';
+dotenv.config();
+import { MAIN_TEXT_PROMPT } from './constants.js';
+import { generateObject } from "ai";
+import { openai } from "@ai-sdk/openai";
+import { z } from "zod";
+import os from 'os';
+
+
 
 const execAsync = promisify(exec);
+
+
+const generateTextWithLLM = async (mainText, subText) => {
+    if (!process.env.OPENAI_API_KEY) {
+        throw new Error("Missing OPENAI_API_KEY. Set it to run the OpenAI warmup call.");
+    }
+    const response = await generateObject({
+        model: openai("gpt-4o-mini"),
+        schema: z.object({
+            hook: z.string().describe("Curiosity hook ending with (Read caption), no emojis"),
+            caption: z.string().describe("Full long-form caption with emojis and numbered bullets"),
+            cta: z.string().describe("Comment keyword CTA line")
+        }),
+        prompt: MAIN_TEXT_PROMPT,
+    });
+    return response.object
+};
 
 /**
  * Get random audio file from audio directory
  */
 function getRandomAudioFile() {
     const audioDir = 'audio';
-    
+
     if (!fs.existsSync(audioDir)) {
         console.log('Warning: audio directory not found, proceeding without background music');
         return null;
     }
-    
+
     const audioExtensions = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'];
     const audioFiles = fs.readdirSync(audioDir)
         .filter(file => audioExtensions.includes(path.extname(file).toLowerCase()))
         .map(file => path.join(audioDir, file));
-    
+
     if (audioFiles.length === 0) {
         console.log('Warning: no audio files found in audio directory');
         return null;
     }
-    
+
     const randomAudio = audioFiles[Math.floor(Math.random() * audioFiles.length)];
     console.log(`Selected random audio: ${randomAudio}`);
-    
+
     return randomAudio;
 }
 
@@ -42,11 +68,11 @@ function createOutputFolder() {
         .replace(/\..+/, '')
         .replace('T', '_');
     const folderName = `output_${timestamp}`;
-    
+
     if (!fs.existsSync(folderName)) {
         fs.mkdirSync(folderName, { recursive: true });
     }
-    
+
     return folderName;
 }
 
@@ -60,13 +86,13 @@ function getVideoDuration(inputFile) {
                 reject(new Error(`Failed to get video duration: ${err.message}`));
                 return;
             }
-            
+
             const duration = metadata.format.duration;
             if (!duration) {
                 reject(new Error('Duration not found in video metadata'));
                 return;
             }
-            
+
             resolve(duration);
         });
     });
@@ -97,15 +123,15 @@ function extractSegment(inputFile, startTime, duration, outputFile) {
 async function loopVideo(inputFile, targetDuration, outputFile, tempDir) {
     const duration = await getVideoDuration(inputFile);
     const loopsNeeded = Math.ceil(targetDuration / duration);
-    
+
     // Create concat file
     const concatFile = path.join(tempDir, 'concat.txt');
     const concatContent = Array(loopsNeeded)
         .fill(`file '${inputFile.replace(/'/g, "'\\''")}'`)
         .join('\n');
-    
+
     fs.writeFileSync(concatFile, concatContent);
-    
+
     return new Promise((resolve, reject) => {
         ffmpeg()
             .input(concatFile)
@@ -129,10 +155,10 @@ function wrapText(text, maxCharsPerLine = 30) {
     const words = text.split(' ');
     const lines = [];
     let currentLine = '';
-    
+
     for (const word of words) {
         const testLine = currentLine ? `${currentLine} ${word}` : word;
-        
+
         if (testLine.length <= maxCharsPerLine) {
             currentLine = testLine;
         } else {
@@ -142,11 +168,11 @@ function wrapText(text, maxCharsPerLine = 30) {
             currentLine = word;
         }
     }
-    
+
     if (currentLine) {
         lines.push(currentLine);
     }
-    
+
     return lines.join('\n');
 }
 
@@ -156,10 +182,10 @@ function wrapText(text, maxCharsPerLine = 30) {
 function createCaptionFilter(text, fontSize, y, width, startTime = 0, duration = 7) {
     // Calculate approximate chars per line based on width and font size
     const charsPerLine = Math.floor(width / (fontSize * 0.5));
-    
+
     // Wrap text
     const wrappedText = wrapText(text, charsPerLine);
-    
+
     // Escape text for ffmpeg drawtext filter
     const escapedText = wrappedText
         .replace(/\\/g, '\\\\')
@@ -168,9 +194,9 @@ function createCaptionFilter(text, fontSize, y, width, startTime = 0, duration =
         .replace(/\[/g, '\\[')
         .replace(/\]/g, '\\]')
         .replace(/\n/g, '\\n');  // Handle newlines
-    
+
     const enable = startTime > 0 ? `enable='between(t,${startTime},${startTime + duration})'` : '';
-    
+
     return `drawtext=fontfile=/System/Library/Fonts/Supplemental/Arial.ttf:text='${escapedText}':fontcolor=white:fontsize=${fontSize}:x=(w-text_w)/2:y=${y}:line_spacing=10${enable ? ':' + enable : ''}`;
 }
 
@@ -179,18 +205,18 @@ function createCaptionFilter(text, fontSize, y, width, startTime = 0, duration =
  */
 async function processVideo() {
     const inputFile = 'bRoll.mov';
-    
+
     if (!fs.existsSync(inputFile)) {
         throw new Error(`Video file not found: ${inputFile}`);
     }
-    
+
     // Get random audio file
     const audioFile = getRandomAudioFile();
-    
+
     console.log(`Getting video duration from ${inputFile}...`);
     const duration = await getVideoDuration(inputFile);
     console.log(`Video duration: ${duration.toFixed(2)} seconds`);
-    
+
     // Calculate random start time
     let startTime = 0;
     if (duration < 7) {
@@ -198,14 +224,14 @@ async function processVideo() {
     } else {
         startTime = Math.random() * (duration - 7);
     }
-    
+
     console.log(`Extracting segment starting at ${startTime.toFixed(2)} seconds...`);
-    
+
     // Create temp directory
-    const tempDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'video-reel-'));
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'video-reel-'));
     const tempSegment = path.join(tempDir, 'segment.mp4');
     const tempResized = path.join(tempDir, 'resized.mp4');
-    
+
     try {
         // Extract or loop segment
         if (duration < 7) {
@@ -215,13 +241,13 @@ async function processVideo() {
         } else {
             await extractSegment(inputFile, startTime, 7, tempSegment);
         }
-        
+
         console.log('Resizing to 9:16 aspect ratio (1080x1920)...');
-        
+
         // Target dimensions
         const targetWidth = 1080;
         const targetHeight = 1920;
-        
+
         // Resize and crop to 9:16 aspect ratio
         await new Promise((resolve, reject) => {
             ffmpeg(tempSegment)
@@ -235,24 +261,31 @@ async function processVideo() {
                 .on('error', (err) => reject(new Error(`Failed to resize: ${err.message}`)))
                 .run();
         });
-        
-        console.log('Adding captions...');
-        
+
         // Create output folder
         const outputFolder = createOutputFolder();
         const outputPath = path.join(outputFolder, 'reel.mp4');
-        
+
+        console.log('Generating text and captions...');
+
+        const { hook, caption, cta } = await generateTextWithLLM();
+        console.log('----------------Hook----------------:\n', hook);
+        console.log('----------------Caption----------------:\n', caption);
+        console.log('----------------CTA----------------:\n', cta);
+
+
         // Text to display
-        const mainText = '5 things I wish I knew before learning to code';
+        const mainText = hook;
         const subText = '(Read caption)';
-        
+
+
         // Wrap text and split into lines
         const mainLines = wrapText(mainText, 30).split('\n');  // Increased to ~30 chars per line
         const subLines = wrapText(subText, 25).split('\n');
-        
+
         console.log('Main text will be displayed as:');
         mainLines.forEach((line, i) => console.log(`  Line ${i + 1}: ${line}`));
-        
+
         // Escape text for ffmpeg
         const escapeForDrawtext = (text) => {
             return text
@@ -260,22 +293,22 @@ async function processVideo() {
                 .replace(/'/g, "\\\\'")
                 .replace(/:/g, '\\:');
         };
-        
+
         // Calculate starting Y position for main caption (centered vertically)
         const mainFontSize = 60;
         const mainLineSpacing = 20;
         const mainTotalHeight = (mainLines.length * mainFontSize) + ((mainLines.length - 1) * mainLineSpacing);
         const mainStartY = (targetHeight / 2) - (mainTotalHeight / 2) - 100; // Offset up a bit
-        
+
         // Calculate starting Y position for subcaption
         const subFontSize = 40;
         const subLineSpacing = 15;
         const subTotalHeight = (subLines.length * subFontSize) + ((subLines.length - 1) * subLineSpacing);
         const subStartY = mainStartY + mainTotalHeight + 80; // Below main with spacing
-        
+
         // Create drawtext filters for each line
         const drawtextFilters = [];
-        
+
         // Main caption lines
         mainLines.forEach((line, index) => {
             const yPos = mainStartY + (index * (mainFontSize + mainLineSpacing));
@@ -291,7 +324,7 @@ async function processVideo() {
                 `bordercolor=black`
             );
         });
-        
+
         // Subcaption lines (appear at 4 seconds)
         subLines.forEach((line, index) => {
             const yPos = subStartY + (index * (subFontSize + subLineSpacing));
@@ -308,18 +341,18 @@ async function processVideo() {
                 `bordercolor=black`
             );
         });
-        
+
         console.log(`Exporting to ${outputPath}...`);
-        
+
         // Build ffmpeg command with audio
         const ffmpegCommand = ffmpeg(tempResized);
-        
+
         // Add audio input if available
         if (audioFile) {
             console.log('Adding background audio...');
             ffmpegCommand.input(audioFile);
         }
-        
+
         const outputOptions = [
             '-vf', drawtextFilters.join(','),
             '-c:v', 'libx264',
@@ -327,7 +360,7 @@ async function processVideo() {
             '-b:v', '8000k',
             '-r', '24'
         ];
-        
+
         // Configure audio mixing
         if (audioFile) {
             outputOptions.push(
@@ -340,7 +373,7 @@ async function processVideo() {
         } else {
             outputOptions.push('-c:a', 'aac');
         }
-        
+
         await new Promise((resolve, reject) => {
             ffmpegCommand
                 .outputOptions(outputOptions)
@@ -352,13 +385,14 @@ async function processVideo() {
                 .on('error', (err) => reject(new Error(`Failed to add captions: ${err.message}`)))
                 .run();
         });
-        
+
         return outputPath;
     } finally {
         // Clean up temp files
         fs.rmSync(tempDir, { recursive: true, force: true });
     }
 }
+
 
 processVideo()
     .catch(err => {
