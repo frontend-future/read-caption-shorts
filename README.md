@@ -8,25 +8,23 @@ Generates a vertical 9:16 (1080x1920) 7-second reel from `bRoll.mov` with on-scr
 
 ## Prerequisites
 
-- Python 3.9+ (3.10+ recommended)
-- macOS or Linux (tested with macOS paths in the script)
+- Node.js (v14+ recommended)
+- FFmpeg installed and available in PATH
 
 Notes:
-- The script uses `imageio-ffmpeg` to find an `ffmpeg` binary. If one is not available, the library may download it on first run.
-- The caption font defaults to Inter if installed, otherwise it falls back to a system font.
+- FFmpeg must be installed separately and accessible from the command line.
+- The script uses the `Inter.ttf` font file located in the project root for all captions.
 
 ## First-time setup
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+npm install
 ```
 
 ## Run
 
 ```bash
-python3 generate_reel.py
+node main.js
 ```
 
 Output is written to a timestamped folder like:
@@ -41,11 +39,11 @@ output_YYYYMMDD_HHMMSS/reel.mp4
 - [x] Generated video should be 7 seconds long
 - [x] Generated video should use a random 7-second clip from the given b-roll video
 - [x] "(Read caption)" subtext should appear at the 4 second mark
-- [ ] Convert the Python script to a Node script
-- [ ] Make the text generated in the videos use "Inter" font
-- [ ] Add a trending sound to the repo & make the generated video use the trending segment of the audio
-- [ ] Add a few more trending sounds to the project, and make the script randomly use one of the audios
-- [ ] Update the README.md to reflect how to run the new node project
+- [x] Convert the Python script to a Node script
+- [x] Make the text generated in the videos use "Inter" font
+- [x] Add a trending sound to the repo & make the generated video use the trending segment of the audio
+- [x] Add a few more trending sounds to the project, and make the script randomly use one of the audios
+- [x] Update the README.md to reflect how to run the new node project
 
 
 Eventually we'll want to:
